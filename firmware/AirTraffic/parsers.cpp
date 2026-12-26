@@ -1,5 +1,6 @@
 #include "parsers.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <algorithm>
@@ -68,10 +69,21 @@ Airport readAirport(JsonObjectConst ap) {
   Airport a{};
   copyText(a.iata, ap["iata_code"]);
   copyText(a.icao, ap["icao_code"]);
+  if (a.iata[0] == '\0') copyText(a.iata, ap["icao_code"]);
   copyText(a.city, ap["municipality"]);
   copyText(a.name, ap["name"]);
   a.pos = {ap["latitude"] | 0.0, ap["longitude"] | 0.0};
   return a;
+}
+
+// Shows the first leg until the feed works out which one is being flown.
+RouteInfo withFirstLeg(RouteInfo route) {
+  route.valid = route.stopCount >= 2;
+  if (route.valid) {
+    route.origin = route.stops[0];
+    route.dest = route.stops[1];
+  }
+  return route;
 }
 
 }  // namespace
@@ -110,16 +122,38 @@ AircraftResult parseAircraft(const JsonDocument& doc, geo::LatLon home, double m
   return result;
 }
 
+RouteInfo parseRouteFile(const JsonDocument& doc) {
+  RouteInfo route{};
+  copyText(route.airlineIcao, doc["airline_code"]);
+  for (JsonObjectConst ap : doc["_airports"].as<JsonArrayConst>()) {
+    if (route.stopCount == kMaxStops) break;
+    Airport a{};
+    copyText(a.iata, ap["iata"]);
+    copyText(a.icao, ap["icao"]);
+    if (a.iata[0] == '\0') copyText(a.iata, ap["icao"]);
+    copyText(a.city, ap["location"]);
+    copyText(a.name, ap["name"]);
+    a.pos = {ap["lat"] | 0.0, ap["lon"] | 0.0};
+    route.stops[route.stopCount++] = a;
+  }
+  return withFirstLeg(route);
+}
+
 RouteInfo parseRoute(const JsonDocument& doc) {
   RouteInfo route{};
   JsonObjectConst fr = doc["response"]["flightroute"];
   if (fr.isNull()) return route;
   copyText(route.airline, fr["airline"]["name"]);
   copyText(route.airlineIcao, fr["airline"]["icao"]);
-  route.origin = readAirport(fr["origin"]);
-  route.dest = readAirport(fr["destination"]);
-  route.valid = route.origin.iata[0] != '\0' || route.dest.iata[0] != '\0';
-  return route;
+  for (const char* key : {"origin", "midpoint", "destination"}) {
+    JsonObjectConst ap = fr[key];
+    if (!ap.isNull()) route.stops[route.stopCount++] = readAirport(ap);
+  }
+  return withFirstLeg(route);
+}
+
+void parseAirlineName(const JsonDocument& doc, char* name, size_t size) {
+  snprintf(name, size, "%s", doc["response"][0]["name"] | "");
 }
 
 AircraftInfo parseAircraftInfo(const JsonDocument& doc) {

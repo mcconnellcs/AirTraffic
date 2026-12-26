@@ -43,7 +43,8 @@ The radar, list and card show the built-in demo flights.*
   points it joins the strongest one, and moves if the signal gets poor.
 - **Free data**, straight from the community ADS-B feeds
   [adsb.lol](https://adsb.lol) and [adsb.fi](https://adsb.fi) (automatic
-  failover), routes and aircraft facts from [adsbdb.com](https://adsbdb.com).
+  failover), routes from adsb.lol with [adsbdb.com](https://adsbdb.com) as
+  backup, and aircraft facts from adsbdb.com.
 - **Demo mode** with 14 simulated planes and routes. Set RANGE to 50 NM to
   see the full initial set; photos are absent and logos still need internet.
 
@@ -193,8 +194,9 @@ tools/               screenshot.py, fonts/make_fonts.py
   proved a desk radar on a bare ESP32 is a great idea. AirTraffic is a
   from-scratch Arduino rewrite for a different board, aimed at beginners.
 - Flight data by the volunteers feeding [adsb.lol](https://adsb.lol) and
-  [adsb.fi](https://adsb.fi); routes and aircraft facts from
-  [adsbdb.com](https://adsbdb.com); photos via airport-data.com; airline
+  [adsb.fi](https://adsb.fi); routes from adsb.lol, using
+  [Virtual Radar Server](https://github.com/vradarserver/standing-data) data;
+  backup routes and aircraft facts from [adsbdb.com](https://adsbdb.com); photos via airport-data.com; airline
   logos from [esp32flight-logos](https://github.com/theqkash/esp32flight-logos)
   (trademarks of their airlines, shown only to identify them);
   location from [ipwho.is](https://ipwho.is).

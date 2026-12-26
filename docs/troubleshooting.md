@@ -193,6 +193,17 @@ These are optional lookups, not a build requirement. Many aircraft have no
 matching data. A failed detail lookup can be cached for that session; restarting
 can retry it. Demo flights have no photos; logos require internet even in demo.
 
+**The card says "Route unknown", or a route looks wrong for my area.**
+The plane really is there: it broadcasts its own position by radio. It does not
+broadcast where it is going, so the board looks the route up by flight number
+in volunteer-made lists: adsb.lol first, then adsbdb.com. Airlines reuse flight
+numbers and change schedules, so those lists can be out of date. When no route matches the plane's
+position and heading, the board hides it and shows "Route unknown".
+
+> **Why can a wrong route still appear?** The board can only rule out routes
+> that don't make sense. An outdated route that happens to pass near you looks
+> just like a correct one.
+
 **Missing or incorrect clock.**
 Time is fetched via NTP (UDP port 123). A blocked network can prevent it from
 appearing. The time-zone offset comes from IP geolocation, not manual radar

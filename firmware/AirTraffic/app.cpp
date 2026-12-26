@@ -45,6 +45,7 @@ anim::Tween scrollTween = anim::Tween::still(0);
 anim::Tween settingsTween = anim::Tween::still(0);
 bool photoDecoded = false;
 bool logoDecoded = false;
+char logoAirline[4] = "";  // whose logo we are showing or waiting for
 Gesture injected{GestureType::None, 0, 0};
 uint32_t lastTouchMs = 0, lastAmbientMs = 0, fpsStartMs = 0, frames = 0;
 int ambientIndex = 0;
@@ -53,6 +54,13 @@ int ambientIndex = 0;
 
 bool cardIsOpen() { return cardTween.to > 0.5f; }
 
+void resetLogo(const char* airlineIcao) {
+  strncpy(logoAirline, airlineIcao, sizeof(logoAirline) - 1);
+  logoDecoded = false;
+  logo.deleteSprite();
+  ui.logo = nullptr;
+}
+
 void openCard(const Track& t, uint32_t now) {
   strncpy(ui.selectedHex, t.latest.hex, sizeof(ui.selectedHex) - 1);
   ui.hasSelection = true;
@@ -60,9 +68,7 @@ void openCard(const Track& t, uint32_t now) {
   photoDecoded = false;
   photo.deleteSprite();
   ui.photo = nullptr;
-  logoDecoded = false;
-  logo.deleteSprite();
-  ui.logo = nullptr;
+  resetLogo("");
   feed::wantDetails(t.latest.hex, t.latest.callsign, true);
   if (!cardIsOpen()) cardTween = anim::Tween::start(cardTween.valueAt(now), 1, now, kCardOpenMs);
 }
@@ -275,6 +281,10 @@ void updateData(uint32_t now) {
         }
       });
       if (ui.photo != nullptr) ui.photoReadyMs = now;
+    }
+    // The airline can change while the card is open, if a new flight number arrives.
+    if (ui.haveDetails && ui.details.routeDone && strcmp(logoAirline, ui.details.route.airlineIcao) != 0) {
+      resetLogo(ui.details.route.airlineIcao);
     }
     if (!logoDecoded && ui.haveDetails && ui.details.routeDone) {
       const RouteInfo& route = ui.details.route;

@@ -30,10 +30,10 @@ void drawRow(Gfx& g, const UiState& s, const Blip& b, int index, int y) {
 
   text(g, f.callsign, x + 24, y + 11, theme::Font::Hud, ink(theme::kText));
 
-  // Second line: route if we know it, otherwise the aircraft type.
+  // Second line: route if we know it (and believe it), otherwise the aircraft type.
   Details d{};
   char sub[48];
-  if (feed::details(f.hex, &d) && d.route.valid) {
+  if (feed::details(f.hex, &d) && d.route.valid && d.routeFits) {
     snprintf(sub, sizeof(sub), "%s \xE2\x86\x92 %s  \xC2\xB7  %s", d.route.origin.iata, d.route.dest.iata, f.type);
   } else {
     snprintf(sub, sizeof(sub), "%s", f.desc[0] ? f.desc : f.type[0] ? f.type : "Unknown type");

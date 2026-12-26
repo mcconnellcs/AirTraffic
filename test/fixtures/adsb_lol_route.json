@@ -1,0 +1,31 @@
+{
+    "callsign": "DAL271",
+    "number": "271",
+    "airline_code": "DAL",
+    "airport_codes": "LEBL-KATL",
+    "_airport_codes_iata": "BCN-ATL",
+    "_airports": [
+        {
+            "name": "Barcelona International Airport",
+            "icao": "LEBL",
+            "iata": "BCN",
+            "location": "Barcelona",
+            "countryiso2": "ES",
+            "lat": 41.2971,
+            "lon": 2.07846,
+            "alt_feet": 12.0,
+            "alt_meters": 3.66
+        },
+        {
+            "name": "Hartsfield Jackson Atlanta International Airport",
+            "icao": "KATL",
+            "iata": "ATL",
+            "location": "Atlanta",
+            "countryiso2": "US",
+            "lat": 33.6367,
+            "lon": -84.428101,
+            "alt_feet": 1026.0,
+            "alt_meters": 312.72
+        }
+    ]
+}

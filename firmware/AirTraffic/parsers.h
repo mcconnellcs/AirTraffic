@@ -31,8 +31,15 @@ JsonDocument aircraftFilter();
 AircraftResult parseAircraft(const JsonDocument& doc, geo::LatLon home, double maxRangeNm,
                              size_t maxFlights);
 
-// Reads an adsbdb.com /v0/callsign reply.
+// Reads an adsb.lol route file (our first choice for routes). It has the airline's
+// code but not its name.
+RouteInfo parseRouteFile(const JsonDocument& doc);
+
+// Reads an adsbdb.com /v0/callsign reply (the backup for routes).
 RouteInfo parseRoute(const JsonDocument& doc);
+
+// Reads an adsbdb.com /v0/airline reply. Leaves `name` empty if there is none.
+void parseAirlineName(const JsonDocument& doc, char* name, size_t size);
 
 // Reads an adsbdb.com /v0/aircraft reply.
 AircraftInfo parseAircraftInfo(const JsonDocument& doc);

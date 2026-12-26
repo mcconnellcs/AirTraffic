@@ -36,19 +36,24 @@ struct Flight {
 };
 
 struct Airport {
-  char iata[4];       // 3-letter code on your luggage tag, e.g. "CLT"
+  char iata[5];       // 3-letter code on your luggage tag, e.g. "CLT" (or the
+                      // 4-letter one, for small airports that have no 3-letter code)
   char icao[5];       // 4-letter code pilots use, e.g. "KCLT"
   char city[28];
   char name[48];
   geo::LatLon pos;
 };
 
+constexpr int kMaxStops = 6;
+
 struct RouteInfo {
   bool valid;
   char airline[36];
   char airlineIcao[4];
-  Airport origin;
-  Airport dest;
+  Airport origin;     // the leg being flown now: from here...
+  Airport dest;       // ...to here
+  uint8_t stopCount;  // every airport on the trip, in order (a few flights have
+  Airport stops[kMaxStops];  // stops on the way, e.g. Melbourne - Singapore - London)
 };
 
 struct AircraftInfo {
