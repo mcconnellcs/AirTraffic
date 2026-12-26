@@ -82,6 +82,13 @@ void drawRoute(Gfx& g, const UiState& s, const Flight& f, int y) {
     return;
   }
 
+  if (!s.details.routeFits) {
+    text(g, "Route unknown", kPad, y + 12, theme::Font::Body, theme::kTextDim);
+    text(g, "No published route matches this plane's position.", kPad, y + 36,
+         theme::Font::Label, theme::kTextMuted);
+    return;
+  }
+
   const int left = kPad, right = SCREEN_W - kPad;
   text(g, route.origin.iata, left, y, theme::Font::HudLarge, theme::kText);
   text(g, route.dest.iata, right, y, theme::Font::HudLarge, theme::kText, Align::Right);

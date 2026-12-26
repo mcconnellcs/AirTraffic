@@ -11,6 +11,7 @@
 #include "demo_flights.h"
 #include "net_client.h"
 #include "parsers.h"
+#include "route_check.h"
 
 namespace feed {
 
@@ -19,7 +20,10 @@ namespace {
 // ---- Websites we use (all free, no account or key needed) --------------------
 constexpr const char* kPrimaryUrl = "https://api.adsb.lol/v2/point/%.4f/%.4f/%d";
 constexpr const char* kFallbackUrl = "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d";
-constexpr const char* kRouteUrl = "https://api.adsbdb.com/v0/callsign/%s";
+// Routes: one small file per flight number, in folders by its first two letters.
+constexpr const char* kRouteUrl = "https://vrs-standing-data.adsb.lol/routes/%.2s/%s.json";
+constexpr const char* kBackupRouteUrl = "https://api.adsbdb.com/v0/callsign/%s";
+constexpr const char* kAirlineUrl = "https://api.adsbdb.com/v0/airline/%s";
 constexpr const char* kAircraftUrl = "https://api.adsbdb.com/v0/aircraft/%s";
 constexpr const char* kLocateUrl =
     "https://ipwho.is/?fields=success,city,latitude,longitude,timezone";
@@ -38,6 +42,7 @@ constexpr int kMaxQueryRadiusNm = 250;
 
 struct CacheEntry {
   char hex[8];
+  char callsign[10];  // the flight number the saved route belongs to
   Details details;
   uint32_t usedMs;
 };
@@ -178,6 +183,38 @@ void queuePrefetch(const std::vector<Flight>& flights) {  // caller must hold da
   }
 }
 
+// Tests the saved route against where the plane is now, and shows the leg it is
+// flying. Demo planes and their routes are made up, so there is nothing to test.
+void checkRoute(CacheEntry& e, const Flight& f) {  // caller must hold dataLock
+  if (demoMode) return;
+  RouteInfo& route = e.details.route;
+  const int leg = route_check::findLeg(route, f);
+  e.details.routeFits = leg != route_check::kNoLeg;
+  if (!e.details.routeFits) return;
+  route.origin = route.stops[leg];
+  route.dest = route.stops[leg + 1];
+}
+
+// After each download: forget routes from a plane's previous flight, and
+// re-test the rest against the new positions.
+void refreshRoutes(const std::vector<Flight>& flights) {  // caller must hold dataLock
+  for (const Flight& f : flights) {
+    if (haveFocus && strcmp(focus.hex, f.hex) == 0 &&
+        route_check::needsNewLookup(focus.callsign, f.callsign)) {
+      copyText(focus.callsign, f.callsign);
+    }
+    CacheEntry* e = findEntry(f.hex);
+    if (e == nullptr || !e->details.routeDone) continue;
+    if (route_check::needsNewLookup(e->callsign, f.callsign)) {
+      e->details.route = RouteInfo{};
+      e->details.airlineDone = false;
+      e->details.routeDone = false;  // looked up again by the focus or prefetch work
+      continue;
+    }
+    checkRoute(*e, f);
+  }
+}
+
 // Pretend planes for demo mode, trimmed to the radar range like real ones.
 parsers::AircraftResult demoSnapshot(geo::LatLon home, uint16_t rangeNm) {
   uint32_t elapsed;
@@ -243,6 +280,7 @@ void fetchFlights(geo::LatLon home, uint16_t rangeNm) {
   currentStatus.source = source;
   currentStatus.lastUpdateMs = snapshot.receivedMs;
   currentStatus.totalInRange = parsed.totalInRange;
+  refreshRoutes(snapshot.flights);  // before queueing, so changed flights are queued
   queuePrefetch(snapshot.flights);
 }
 
@@ -264,27 +302,78 @@ bool safePhotoUrl(const char* url) {
          strncmp(url, "https://image.airport-data.com/", 31) == 0;
 }
 
-bool looksLikeFlightNumber(const char* callsign) {
-  // Airline flights look like "AAL1699": 3 letters then digits.
-  return strlen(callsign) >= 4 && isalpha(callsign[0]) && isalpha(callsign[1]) &&
-         isalpha(callsign[2]) && isdigit(callsign[3]);
+// Copies the latest report for one plane. Returns false if it has left.
+bool findFlight(const char* hex, Flight* out) {
+  std::lock_guard<std::mutex> guard(dataLock);
+  for (const Flight& f : snapshot.flights) {
+    if (strcmp(f.hex, hex) != 0) continue;
+    *out = f;
+    return true;
+  }
+  return false;
+}
+
+// Asks adsb.lol first. If it has no route, or one that can't be right, we get a
+// second opinion from adsbdb.
+RouteInfo lookUpRoute(const Request& r) {
+  Flight flight{};
+  const bool haveFlight = findFlight(r.hex, &flight);
+  auto believable = [&](const RouteInfo& route) {
+    return route.valid && (!haveFlight || route_check::findLeg(route, flight) != route_check::kNoLeg);
+  };
+
+  char url[96];
+  RouteInfo first{};
+  snprintf(url, sizeof(url), kRouteUrl, r.callsign, r.callsign);
+  JsonDocument doc(net::psramAllocator());
+  if (net::getJson(url, doc) == net::Result::Ok) first = parsers::parseRouteFile(doc);
+  if (believable(first)) return first;
+
+  RouteInfo backup{};
+  snprintf(url, sizeof(url), kBackupRouteUrl, r.callsign);
+  doc.clear();
+  if (net::getJson(url, doc) == net::Result::Ok) backup = parsers::parseRoute(doc);
+  if (believable(backup) || !first.valid) return backup;
+  return first;  // neither fits: the screens will say "Route unknown"
 }
 
 void fetchRoute(const Request& r) {
   RouteInfo route{};
   if (isDemo()) {
     route = demo::route(r.callsign);
-  } else if (looksLikeFlightNumber(r.callsign) && safeForUrl(r.callsign)) {
-    char url[96];
-    snprintf(url, sizeof(url), kRouteUrl, r.callsign);
-    JsonDocument doc(net::psramAllocator());
-    if (net::getJson(url, doc) == net::Result::Ok) route = parsers::parseRoute(doc);
+  } else if (route_check::looksLikeFlightNumber(r.callsign) && safeForUrl(r.callsign)) {
+    route = lookUpRoute(r);
   }
   std::lock_guard<std::mutex> guard(dataLock);
   CacheEntry& e = entryFor(r.hex);
+  copyText(e.callsign, r.callsign);
   e.details.route = route;
   e.details.routeDone = true;
+  e.details.routeFits = true;  // until tested against a position
+  e.details.airlineDone = false;
   e.usedMs = millis();
+  if (!route.valid) return;
+  for (const Flight& f : snapshot.flights) {
+    if (strcmp(f.hex, r.hex) == 0) checkRoute(e, f);
+  }
+  if (!e.details.routeFits) {
+    Serial.printf("[feed] %s: no published route matches its position, hiding it\n", r.callsign);
+  }
+}
+
+// adsb.lol gives the airline's code ("DAL") but not its name, so ask adsbdb.
+void fetchAirlineName(const Request& r, const char* airlineIcao) {
+  char name[sizeof(RouteInfo::airline)] = "";
+  if (safeForUrl(airlineIcao)) {
+    char url[96];
+    snprintf(url, sizeof(url), kAirlineUrl, airlineIcao);
+    JsonDocument doc(net::psramAllocator());
+    if (net::getJson(url, doc) == net::Result::Ok) parsers::parseAirlineName(doc, name, sizeof(name));
+  }
+  std::lock_guard<std::mutex> guard(dataLock);
+  CacheEntry& e = entryFor(r.hex);
+  copyText(e.details.route.airline, name);
+  e.details.airlineDone = true;
 }
 
 void fetchAircraft(const Request& r) {
@@ -363,6 +452,10 @@ bool workOnFocus() {
   }
   if (!d.routeDone) {
     fetchRoute(r);
+    return true;
+  }
+  if (d.route.valid && d.route.airline[0] == '\0' && !d.airlineDone) {
+    fetchAirlineName(r, d.route.airlineIcao);
     return true;
   }
   if (!d.aircraftDone) {
@@ -483,8 +576,8 @@ void begin(const AppSettings& s) {
     currentStatus.lastError = "";
     cache.reserve(kCacheSize);
   }
-  // 12 KB of stack: HTTPS needs room. Priority 1, pinned to core 0.
-  xTaskCreatePinnedToCore(feedTask, "flight_feed", 12288, nullptr, 1, nullptr, 0);
+  // 20 KB of stack: HTTPS needs room, and so do routes with many stops. Priority 1, pinned to core 0.
+  xTaskCreatePinnedToCore(feedTask, "flight_feed", 20 * 1024, nullptr, 1, nullptr, 0);
 }
 
 void updateSettings(const AppSettings& s) {

@@ -40,6 +40,8 @@ struct Snapshot {
 struct Details {
   bool routeDone;
   RouteInfo route;
+  bool routeFits;        // false = the published route can't be right for this plane
+  bool airlineDone;      // finished looking up the airline's name
   bool aircraftDone;
   AircraftInfo aircraft;
 };

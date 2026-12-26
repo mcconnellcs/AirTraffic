@@ -94,7 +94,11 @@ Result getJson(const char* url, JsonDocument& doc, const JsonDocument* filter, i
     http.end();
     return Result::ConnectFailed;
   }
-  if (code != HTTP_CODE_OK && code != HTTP_CODE_NOT_FOUND) {
+  if (code == HTTP_CODE_NOT_FOUND) {  // normal for lookups: the site has nothing on this flight
+    http.end();
+    return Result::HttpError;
+  }
+  if (code != HTTP_CODE_OK) {
     Serial.printf("[net] %s -> HTTP %d\n", url, code);
     http.end();
     return Result::HttpError;

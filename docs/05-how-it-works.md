@@ -78,10 +78,18 @@ service you will ever use speaks JSON.
 > gets you blocked. The radar fills the gaps by estimating (step 5 below), so
 > it looks smooth without asking more.
 
-When you open a card, the same task looks up the route and aircraft facts on
-adsbdb.com, then fetches the airline logo (a small PNG, by ICAO airline code,
+The same task looks up routes for the nearest planes, one small file per flight
+number from adsb.lol. If adsb.lol has no route, or one that can't be right, it
+asks adsbdb.com too. When you open a card, it gets the airline name and aircraft
+facts from adsbdb.com, then fetches the airline logo (a small PNG, by ICAO airline code,
 from the esp32flight-logos collection) and a photo of the aircraft. Logos are
 kept in a 12-entry cache to reduce repeat downloads; entries can be evicted.
+
+> **Why check the route?** Planes broadcast where they are, not where they are
+> going. The route comes from lists of flight numbers that can be out of date,
+> so `route_check.cpp` tests it: would this trip pass near the plane, and is the
+> plane pointing roughly at the destination? If not, the route is hidden. The
+> route is looked up again when the plane starts a new flight number.
 
 **Why HTTPS works without any setup:** the ESP32 core ships with a bundle
 of trusted certificate authorities, so the board can check
@@ -165,6 +173,7 @@ motion its feel.
 | `net_client.*`               | Download a URL over HTTPS                             |
 | `parsers.*`, `flight.h`      | JSON → `Flight` structs                               |
 | `flight_feed.*`              | The background download task (core 0)                 |
+| `route_check.*`              | Is the published route believable for this plane?      |
 | `sky_model.*`                | Dead reckoning, trails, fade in/out                   |
 | `geo.*`, `format.*`, `anim.h`| Maths, number formatting, animation curves            |
 | `gesture.*`                  | Taps, swipes, long presses                            |

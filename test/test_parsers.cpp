@@ -132,6 +132,69 @@ TEST_CASE("parseRoute reads airline, origin and destination") {
   CHECK(std::string(route.dest.city) == "New York");
 }
 
+TEST_CASE("parseRoute reads the optional stop on the way") {
+  JsonDocument doc;
+  REQUIRE(!deserializeJson(doc, readFixture("adsbdb_callsign.json")));
+  CHECK(parsers::parseRoute(doc).stopCount == 2);
+  doc["response"]["flightroute"]["midpoint"]["iata_code"] = "SIN";
+  doc["response"]["flightroute"]["midpoint"]["latitude"] = 1.35;
+  RouteInfo route = parsers::parseRoute(doc);
+  REQUIRE(route.stopCount == 3);
+  CHECK(std::string(route.stops[0].iata) == "CLT");
+  CHECK(std::string(route.stops[1].iata) == "SIN");
+  CHECK(route.stops[1].pos.lat == doctest::Approx(1.35));
+  CHECK(std::string(route.stops[2].iata) == "EWR");
+}
+
+TEST_CASE("parseRouteFile reads an adsb.lol route") {
+  JsonDocument doc;
+  REQUIRE(!deserializeJson(doc, readFixture("adsb_lol_route.json")));
+  RouteInfo route = parsers::parseRouteFile(doc);
+  REQUIRE(route.valid);
+  CHECK(std::string(route.airlineIcao) == "DAL");
+  CHECK(std::string(route.airline).empty());
+  CHECK(route.stopCount == 2);
+  CHECK(std::string(route.origin.iata) == "BCN");
+  CHECK(std::string(route.origin.city) == "Barcelona");
+  CHECK(std::string(route.dest.iata) == "ATL");
+  CHECK(route.dest.pos.lon == doctest::Approx(-84.4281));
+}
+
+TEST_CASE("parseRouteFile keeps every stop, up to the limit") {
+  JsonDocument doc;
+  REQUIRE(!deserializeJson(doc, readFixture("adsb_lol_route_stops.json")));
+  RouteInfo route = parsers::parseRouteFile(doc);
+  CHECK(route.stopCount == 6);
+  CHECK(std::string(route.stops[2].iata) == "MIA");
+  doc["_airports"].add(doc["_airports"][0]);
+  CHECK(parsers::parseRouteFile(doc).stopCount == kMaxStops);
+}
+
+TEST_CASE("airports without a 3-letter code show their 4-letter one") {
+  JsonDocument doc;
+  REQUIRE(!deserializeJson(doc, R"({"_airports":[{"iata":"","icao":"KJZI"},{"iata":"CLT","icao":"KCLT"}]})"));
+  RouteInfo route = parsers::parseRouteFile(doc);
+  CHECK(std::string(route.origin.iata) == "KJZI");
+  CHECK(std::string(route.dest.iata) == "CLT");
+}
+
+TEST_CASE("parseRouteFile rejects replies without two airports") {
+  JsonDocument doc;
+  CHECK_FALSE(parsers::parseRouteFile(doc).valid);
+  REQUIRE(!deserializeJson(doc, R"({"_airports":[{"iata":"CHS"}]})"));
+  CHECK_FALSE(parsers::parseRouteFile(doc).valid);
+}
+
+TEST_CASE("parseAirlineName reads the name or leaves it empty") {
+  char name[36] = "old";
+  JsonDocument doc;
+  parsers::parseAirlineName(doc, name, sizeof(name));
+  CHECK(std::string(name).empty());
+  REQUIRE(!deserializeJson(doc, readFixture("adsbdb_airline.json")));
+  parsers::parseAirlineName(doc, name, sizeof(name));
+  CHECK(std::string(name) == "Delta Air Lines");
+}
+
 TEST_CASE("parseRoute marks unknown callsigns as invalid") {
   JsonDocument doc;
   REQUIRE(!deserializeJson(doc, readFixture("adsbdb_callsign_unknown.json")));
